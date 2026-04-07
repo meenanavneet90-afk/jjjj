@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Night Chase Ultimate</title>
+
+<style>
+body { margin:0; overflow:hidden; background:black; font-family:sans-serif; }
+canvas { display:block; }
+
+#menu {
+ position:absolute;
+ width:100%; height:100%;
+ display:flex; flex-direction:column;
+ justify-content:center; align-items:center;
+ color:white; background:black;
+}
+
+.carSelect {
+ padding:10px 20px;
+ margin:10px;
+ border:1px solid white;
+}
+
+#ui {
+ position:absolute;
+ top:10px;
+ left:10px;
+ color:white;
+}
+
+#controls {
+ position:fixed;
+ bottom:20px;
+ width:100%;
+ display:flex;
+ justify-content:space-between;
+ padding:0 20px;
+}
+.btn {
+ width:70px;height:70px;
+ border-radius:50%;
+ background:rgba(255,255,255,0.1);
+ color:white;
+ font-size:28px;
+ text-align:center;
+ line-height:70px;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+ <h1>🚗 Select Your Car</h1>
+ <div class="carSelect" onclick="startGame('red')">🔥 Red (Fast)</div>
+ <div class="carSelect" onclick="startGame('blue')">⚡ Blue (Balanced)</div>
+ <div class="carSelect" onclick="startGame('green')">🛡 Green (Strong)</div>
+</div>
+
+<div id="ui"></div>
+<canvas id="game"></canvas>
+
+<div id="controls">
+ <div class="btn" id="left">⬅️</div>
+ <div class="btn" id="right">➡️</div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let car, bullets=[], enemies=[], explosions=[];
+let score=0, level=1, speed=5, carColor="red";
+let L=false,R=false;
+
+// SOUND
+function beep(freq){
+ let ctxx=new (window.AudioContext||window.webkitAudioContext)();
+ let osc=ctxx.createOscillator();
+ osc.frequency.value=freq;
+ osc.connect(ctxx.destination);
+ osc.start();
+ osc.stop(ctxx.currentTime+0.1);
+}
+
+// START
+function startGame(color){
+ document.getElementById("menu").style.display="none";
+ carColor=color;
+
+ car = { x:canvas.width/2, y:canvas.height-140, w:40, h:80 };
+
+ spawnEnemies(4);
+ loadHighScore();
+ loop();
+}
+
+// CONTROLS
+document.getElementById("left").ontouchstart=()=>L=true;
+document.getElementById("left").ontouchend=()=>L=false;
+document.getElementById("right").ontouchstart=()=>R=true;
+document.getElementById("right").ontouchend=()=>R=false;
+
+// ENEMIES
+function spawnEnemies(n){
+ enemies=[];
+ for(let i=0;i<n;i++){
+  enemies.push({
+   x:Math.random()*(canvas.width-40),
+   y:-Math.random()*800,
+   speed:5
+  });
+ }
+}
+
+// SHOOT
+setInterval(()=>{
+ if(car){
+  bullets.push({ x:car.x+20, y:car.y, speed:10 });
+  beep(600);
+ }
+},300);
+
+// DRAW CAR
+function drawCar(){
+ ctx.shadowBlur=20;
+ ctx.shadowColor=carColor;
+ ctx.fillStyle=carColor;
+ ctx.fillRect(car.x,car.y,car.w,car.h);
+}
+
+// BULLETS
+function drawBullets(){
+ ctx.fillStyle="orange";
+ bullets.forEach((b,i)=>{
+  ctx.fillRect(b.x,b.y,6,12);
+  b.y-=b.speed;
+  if(b.y<0) bullets.splice(i,1);
+ });
+}
+
+// EXPLOSION
+function drawExplosions(){
+ explosions.forEach((ex,i)=>{
+  ctx.fillStyle="orange";
+  ctx.beginPath();
+  ctx.arc(ex.x,ex.y,ex.r,0,Math.PI*2);
+  ctx.fill();
+  ex.r+=2;
+  if(ex.r>20) explosions.splice(i,1);
+ });
+}
+
+// ENEMIES + BOSS
+function drawEnemies(){
+ ctx.fillStyle="yellow";
+
+ enemies.forEach((e,ei)=>{
+  if(e.x < car.x) e.x += 1.5;
+  if(e.x > car.x) e.x -= 1.5;
+
+  ctx.fillRect(e.x,e.y,40,80);
+  e.y+=e.speed + level*0.5;
+
+  bullets.forEach((b,bi)=>{
+    if(b.x<e.x+40 && b.x+6>e.x && b.y<e.y+80 && b.y+12>e.y){
+      explosions.push({x:e.x,y:e.y,r:5});
+      enemies.splice(ei,1);
+      bullets.splice(bi,1);
+      score+=2;
+      beep(200);
+    }
+  });
+
+  if(e.y>canvas.height){
+    e.y=-100;
+    e.x=Math.random()*canvas.width;
+    score++;
+  }
+
+  if(car && car.x<e.x+40 && car.x+40>e.x && car.y<e.y+80 && car.y+80>e.y){
+    saveHighScore();
+    alert("💀 GAME OVER\nScore: "+score);
+    location.reload();
+  }
+ });
+}
+
+// HIGH SCORE
+function saveHighScore(){
+ let hs = localStorage.getItem("hs") || 0;
+ if(score > hs){
+   localStorage.setItem("hs", score);
+ }
+}
+function loadHighScore(){
+ let hs = localStorage.getItem("hs") || 0;
+ document.getElementById("ui").innerText += " | High: "+hs;
+}
+
+// UPDATE
+function update(){
+ if(!car) return;
+
+ if(L) car.x-=8;
+ if(R) car.x+=8;
+
+ if(car.x<0) car.x=0;
+ if(car.x>canvas.width-car.w) car.x=canvas.width-car.w;
+
+ if(score > level*15){
+   level++;
+   speed+=1;
+   spawnEnemies(4+level);
+ }
+}
+
+// DRAW
+function draw(){
+ ctx.fillStyle="rgba(0,0,0,0.4)";
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ drawCar();
+ drawBullets();
+ drawEnemies();
+ drawExplosions();
+
+ document.getElementById("ui").innerText =
+  "Score:"+score+" | Level:"+level+" | Speed:"+speed;
+}
+
+// LOOP
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
